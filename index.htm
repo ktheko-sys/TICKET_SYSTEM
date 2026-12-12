@@ -1,0 +1,1369 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SLA Dashboard</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background: #1a1a2e;
+            color: #eee;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        .top-bar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            padding: 16px 24px;
+            background: #0f3460;
+            border-bottom: 1px solid #1a4a7a;
+            flex-shrink: 0;
+        }
+
+        .top-bar h1 {
+            font-size: 20px;
+            font-weight: 700;
+            color: #fff;
+            letter-spacing: 1px;
+        }
+
+        #status {
+            padding: 6px 16px;
+            border-radius: 20px;
+            font-size: 13px;
+            font-weight: 600;
+            background: #16213e;
+            color: #a0aec0;
+            transition: all 0.3s ease;
+        }
+        
+        .container {
+            display: flex;
+            flex: 1;
+            overflow: hidden;
+        }
+        
+        .form-panel {
+            width: 380px;
+            background: #16213e;
+            border-right: 1px solid #0f3460;
+            display: flex;
+            flex-direction: column;
+            flex-shrink: 0;
+            position: relative;
+            transition: width 0.3s ease;
+        }
+        
+        .form-panel.collapsed {
+            width: 60px;
+        }
+        
+        .form-panel.collapsed .form-content,
+        .form-panel.collapsed .form-header span:first-child {
+            display: none;
+        }
+        
+        .form-panel.collapsed .toggle-icon {
+            transform: rotate(180deg);
+        }
+        
+        .form-header {
+            padding: 20px;
+            background: #0f3460;
+            cursor: pointer;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            font-weight: 600;
+            font-size: 16px;
+            border-bottom: 1px solid #1a4a7a;
+            white-space: nowrap;
+        }
+        
+        .form-header:hover {
+            background: #1a4a7a;
+        }
+        
+        .toggle-icon {
+            transition: transform 0.3s;
+            font-size: 14px;
+            display: inline-block;
+        }
+        
+        .form-content {
+            padding: 20px;
+            overflow-y: auto;
+            flex: 1;
+        }
+        
+        .form-group {
+            margin-bottom: 16px;
+        }
+        
+        .form-group label {
+            display: block;
+            margin-bottom: 6px;
+            font-size: 13px;
+            color: #a0aec0;
+            font-weight: 600;
+        }
+        
+        .form-group input,
+        .form-group select {
+            width: 100%;
+            padding: 10px 12px;
+            border: 1px solid #2d3748;
+            border-radius: 6px;
+            background: #1a202c;
+            color: #fff;
+            font-size: 14px;
+        }
+        
+        .form-group input:focus,
+        .form-group select:focus {
+            outline: none;
+            border-color: #4a90d9;
+        }
+        
+        .select-row {
+            display: flex;
+            gap: 8px;
+            align-items: center;
+        }
+        
+        .remove-btn {
+            padding: 8px 12px;
+            background: #e53e3e;
+            color: white;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 16px;
+            line-height: 1;
+        }
+        
+        .remove-btn:hover {
+            background: #c53030;
+        }
+        
+        .new-customer-fields {
+            display: none;
+            margin-top: 12px;
+            padding: 12px;
+            background: #1a202c;
+            border-radius: 8px;
+            border: 1px solid #2d3748;
+        }
+        
+        .new-customer-fields.show {
+            display: block;
+        }
+        
+        .new-customer-fields input {
+            margin-bottom: 8px;
+        }
+        
+        .helper-text {
+            font-size: 11px;
+            color: #a0aec0;
+            margin-top: 4px;
+        }
+        
+        .btn-small {
+            padding: 8px 16px;
+            background: #4a90d9;
+            color: white;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 12px;
+            font-weight: 600;
+        }
+        
+        .btn-small:hover {
+            background: #3a7bc8;
+        }
+        
+        .btn-clear {
+            background: #4a5568;
+            color: white;
+            border: none;
+            padding: 10px 16px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: 600;
+        }
+        
+        .btn-clear:hover {
+            background: #2d3748;
+        }
+        
+        .btn-danger {
+            background: #e53e3e;
+            color: white;
+            border: none;
+            padding: 10px 16px;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: 600;
+        }
+        
+        .btn-danger:hover {
+            background: #c53030;
+        }
+        
+        .form-buttons {
+            display: flex;
+            flex-direction: column;
+            gap: 10px;
+            margin-top: 24px;
+        }
+        
+        .form-buttons button {
+            padding: 12px;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 14px;
+            font-weight: 600;
+            border: none;
+            color: white;
+        }
+        
+        .form-buttons button:first-child {
+            background: #38a169;
+        }
+        
+        .form-buttons button:first-child:hover {
+            background: #2f855a;
+        }
+        
+        .dashboard {
+            flex: 1;
+            padding: 20px;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+        
+        .lanes {
+            display: grid;
+            grid-template-columns: repeat(4, 1fr);
+            gap: 16px;
+            flex: 1;
+            min-height: 0;
+        }
+        
+        .lane {
+            background: #16213e;
+            border-radius: 12px;
+            padding: 16px;
+            display: flex;
+            flex-direction: column;
+            min-height: 0;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.1);
+        }
+        
+        .lane h3 {
+            font-size: 14px;
+            margin-bottom: 16px;
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            white-space: nowrap;
+            font-weight: 700;
+            letter-spacing: 0.5px;
+        }
+        
+        .lane-today { border: 2px solid #e53e3e; }
+        .lane-do-now { border: 2px solid #dd6b20; }
+        .lane-scheduled { border: 2px solid #38a169; }
+        .lane-completed { border: 2px solid #4299e1; }
+        
+        .ticket-container {
+            flex: 1;
+            overflow-y: auto;
+            display: flex;
+            flex-direction: column;
+            gap: 12px;
+            padding-right: 4px;
+        }
+        
+        /* Custom scrollbar for containers */
+        .ticket-container::-webkit-scrollbar, .form-content::-webkit-scrollbar {
+            width: 6px;
+        }
+        .ticket-container::-webkit-scrollbar-track, .form-content::-webkit-scrollbar-track {
+            background: rgba(0,0,0,0.1);
+            border-radius: 3px;
+        }
+        .ticket-container::-webkit-scrollbar-thumb, .form-content::-webkit-scrollbar-thumb {
+            background: #2d3748;
+            border-radius: 3px;
+        }
+        .ticket-container::-webkit-scrollbar-thumb:hover, .form-content::-webkit-scrollbar-thumb:hover {
+            background: #4a5568;
+        }
+
+        /* Ticket Styles */
+        .ticket {
+            background: #1a202c;
+            border-radius: 8px;
+            padding: 14px;
+            cursor: pointer;
+            transition: transform 0.2s, box-shadow 0.2s;
+            border-left: 5px solid #3498db;
+            font-size: 13px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.2);
+        }
+        
+        .ticket:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 6px 16px rgba(0,0,0,0.4);
+        }
+        
+        .ticket-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: flex-start;
+        }
+        
+        .ticket-number {
+            font-weight: 700;
+            color: #4a90d9;
+            font-size: 14px;
+        }
+        
+        .ticket-sla {
+            font-size: 11px;
+            padding: 3px 8px;
+            border-radius: 12px;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+        
+        .sla-gray { background: #4a5568; color: #fff; }
+        .sla-red { background: #e53e3e; color: #fff; }
+        .sla-orange { background: #dd6b20; color: #fff; }
+        .sla-green { background: #38a169; color: #fff; }
+        
+        .fe-status {
+            display: flex;
+            gap: 16px;
+            background: #16213e;
+            padding: 8px 12px;
+            border-radius: 6px;
+            margin-top: 4px;
+            border: 1px solid #2d3748;
+        }
+        
+        .fe-checkbox {
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            cursor: pointer;
+            font-size: 12px;
+            color: #e2e8f0;
+            font-weight: 600;
+        }
+        
+        .fe-checkbox input {
+            cursor: pointer;
+            width: 14px;
+            height: 14px;
+        }
+        
+        .ticket-actions {
+            display: flex;
+            gap: 8px;
+            margin-top: 6px;
+            justify-content: flex-end;
+        }
+        
+        .ticket-actions button {
+            padding: 6px 12px;
+            background: #4a5568;
+            color: white;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-size: 11px;
+            font-weight: 600;
+            transition: background 0.2s;
+        }
+        
+        .ticket-actions button:hover {
+            background: #2d3748;
+        }
+        
+        .ticket-actions button.btn-danger {
+            background: #e53e3e;
+        }
+        
+        .ticket-actions button.btn-danger:hover {
+            background: #c53030;
+        }
+        
+        .countdown {
+            background: #0f3460;
+            padding: 8px 12px;
+            border-radius: 6px;
+            font-size: 12px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border: 1px solid #1a4a7a;
+            margin-top: 2px;
+        }
+        
+        /* Modal Styles */
+        .modal {
+            display: none;
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0,0,0,0.75);
+            z-index: 1000;
+            justify-content: center;
+            align-items: center;
+            backdrop-filter: blur(4px);
+        }
+        
+        .modal.active, .modal.show {
+            display: flex;
+        }
+        
+        .modal-content {
+            background: #16213e;
+            border-radius: 12px;
+            padding: 28px;
+            width: 90%;
+            max-width: 600px;
+            max-height: 90vh;
+            overflow-y: auto;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.5);
+            border: 1px solid #0f3460;
+        }
+        
+        .modal-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 20px;
+            border-bottom: 1px solid #2d3748;
+            padding-bottom: 16px;
+        }
+        
+        .modal-header h2 {
+            color: #4a90d9;
+            font-size: 20px;
+        }
+        
+        .modal-header button {
+            padding: 8px 16px;
+            background: #4a5568;
+            color: white;
+            border: none;
+            border-radius: 6px;
+            cursor: pointer;
+            font-weight: 600;
+        }
+        
+        .modal-header button:hover {
+            background: #2d3748;
+        }
+        
+        .modal-detail-row {
+            display: flex;
+            padding: 10px 0;
+            border-bottom: 1px solid #2d3748;
+        }
+        
+        .modal-detail-label {
+            width: 150px;
+            font-weight: 600;
+            color: #a0aec0;
+        }
+        
+        .modal-detail-value {
+            flex: 1;
+        }
+        
+        .empty-lane {
+            text-align: center;
+            color: #4a5568;
+            padding: 40px 20px;
+            font-size: 13px;
+        }
+    </style>
+</head>
+<body>
+
+<div class="top-bar">
+    <h1>SLA DASHBOARD - SHIFTVIEW</h1>
+    <div id="status">🔄 Initializing...</div>
+</div>
+
+<div class="container" id="mainContainer">
+    <!-- ==================== LEFT PANEL: FORM ==================== -->
+    <div class="form-panel" id="formPanel">
+        <div class="form-header" onclick="toggleForm()">
+            <span>Add / Edit Ticket</span>
+            <span class="toggle-icon">◀</span>
+        </div>
+        <div class="form-content" id="formContent">
+            <input type="hidden" id="editId">
+            <div class="form-group">
+                <label>Ticket Number *</label>
+                <div style="display:flex; gap:8px;">
+                    <input type="text" id="ticketNumber" placeholder="TKT-12345" style="flex:1;">
+                    <button type="button" class="btn-small" onclick="generateTicketNumber()">Auto</button>
+                </div>
+            </div>
+
+            <!-- Customer Section -->
+            <div class="form-group">
+                <label>Customer *</label>
+                <div class="select-row">
+                    <select id="customer" onchange="handleCustomerSelect()" style="flex:1;">
+                        <option value="">Select Customer</option>
+                        <option value="__new__">+ Add New Customer</option>
+                    </select>
+                    <button id="removeCustomer" class="remove-btn" onclick="removeCustomer()" style="display:none;" title="Remove Customer">×</button>
+                </div>
+                <div id="newCustomerFields" class="new-customer-fields">
+                    <input type="text" id="newCustomerName" placeholder="Customer Name">
+                    <input type="text" id="newCustomerContact" placeholder="Contact Person">
+                    <input type="text" id="newCustomerPhone" placeholder="Phone/Email">
+                    <div style="display:flex; gap:8px;">
+                        <button type="button" class="btn-small" onclick="saveNewCustomer()">Save Customer</button>
+                        <button type="button" class="btn-clear" onclick="cancelNewCustomer()">Cancel</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label>Client Country / Timezone *</label>
+                <select id="country" onchange="updateLocalTime()">
+                    <option value="">Select Country/Timezone</option>
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label>Request Type</label>
+                <select id="type">
+                    <option>Tech Dispatch</option>
+                    <option>Part Replacement</option>
+                    <option>Part and Tech</option>
+                    <option>Cisco RMA</option>
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label>Priority</label>
+                <select id="priority">
+                    <option>Critical - Site Down</option>
+                    <option>High - Degraded</option>
+                    <option>Normal</option>
+                </select>
+            </div>
+
+            <div class="form-group">
+                <label>Client Local Due Date/Time *</label>
+                <input type="datetime-local" id="dueDateLocal" onchange="convertToSATime()">
+                <div class="helper-text" id="saTimeHelper"></div>
+            </div>
+
+            <div class="form-group">
+                <label>Current Client Local Time</label>
+                <input type="text" id="localTime" disabled>
+            </div>
+
+            <!-- Assigned To Section -->
+            <div class="form-group">
+                <label>Assigned To</label>
+                <div class="select-row">
+                    <select id="assigned" onchange="handleAssignedSelect()" style="flex:1;">
+                        <option value="">--- Select Partner ---</option>
+                        <option value="__new__">+ Add New Partner</option>
+                    </select>
+                    <button id="removePartner" class="remove-btn" onclick="removePartner()" style="display:none;" title="Remove Partner">×</button>
+                </div>
+                <div id="newPartnerFields" class="new-customer-fields">
+                    <input type="text" id="newPartnerName" placeholder="Partner Name (e.g. FastTech)">
+                    <div style="display:flex; gap:8px;">
+                        <button type="button" class="btn-small" onclick="saveNewPartner()">Save Partner</button>
+                        <button type="button" class="btn-clear" onclick="cancelNewPartner()">Cancel</button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="form-buttons">
+                <button onclick="saveTicket()">💾 Save Ticket</button>
+                <button class="btn-clear" onclick="clearForm()">Clear Form</button>
+                <button class="btn-danger" onclick="clearAllData()">Wipe All Data</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== RIGHT PANEL: DASHBOARD (LANES ONLY) ==================== -->
+    <div class="dashboard">
+        <div class="lanes">
+            <div class="lane lane-today">
+                <h3>🔴 ACTIVE (ON SITE)</h3>
+                <div id="laneToday" class="ticket-container"></div>
+            </div>
+            <div class="lane lane-do-now">
+                <h3>🟠 DO NOW (ON ROUTE)</h3>
+                <div id="laneDoNow" class="ticket-container"></div>
+            </div>
+            <div class="lane lane-scheduled">
+                <h3>🟢 SCHEDULED</h3>
+                <div id="laneScheduled" class="ticket-container"></div>
+            </div>
+            <div class="lane lane-completed">
+                <h3>✅ COMPLETED</h3>
+                <div id="laneCompleted" class="ticket-container"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Modal -->
+<div id="ticketModal" class="modal" onclick="if(event.target === this) closeModal()">
+    <div class="modal-content" onclick="event.stopPropagation()">
+        <div class="modal-header">
+            <h2 id="modalTitle">Ticket Details</h2>
+            <button onclick="closeModal()">✕ Close</button>
+        </div>
+        <div id="modalDetails"></div>
+        <div style="margin-top:20px;">
+            <label style="display:block;margin-bottom:8px;color:#a0aec0;font-weight:600;"><strong>Notes</strong></label>
+            <textarea id="modalNotes" rows="6" style="width:100%;background:#1a202c;color:#fff;border:1px solid #2d3748;border-radius:8px;padding:12px;font-size:14px;resize:vertical;"></textarea>
+            <button onclick="saveNotes()" style="margin-top:12px;width:100%;padding:12px;background:#4a90d9;color:white;border:none;border-radius:8px;font-weight:600;cursor:pointer;font-size:14px;">Save Notes</button>
+        </div>
+    </div>
+</div>
+
+<script>
+// ==================== SUPABASE CONFIG ====================
+const SUPABASE_URL = 'https://yqlsnjmrhlhiuoptfxaf.supabase.co';
+const SUPABASE_ANON_KEY = 'sb_publishable_OKZrhxFMWqvzca4SCz71nA_TqmaQq8y';
+
+const supabaseClient = supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+// ==================== VARIABLES ====================
+let tickets = [], customers = [], partners = [];
+let currentModalId = null;
+let countdownInterval = null;
+let autoRefreshInterval = null;
+
+const countryTimezones = {
+    "South Africa": "Africa/Johannesburg",
+    "United States - New York (EDT)": "America/New_York",
+    "United States - Chicago (CDT)": "America/Chicago",
+    "United States - Denver (MDT)": "America/Denver",
+    "United States - Los Angeles (PDT)": "America/Los_Angeles",
+    "United Kingdom": "Europe/London",
+    "Germany": "Europe/Berlin",
+    "France": "Europe/Paris",
+    "Netherlands": "Europe/Amsterdam",
+    "UAE - Dubai": "Asia/Dubai",
+    "India": "Asia/Kolkata",
+    "Singapore": "Asia/Singapore",
+    "Australia - Sydney (AEST)": "Australia/Sydney"
+};
+
+// ==================== UTILITIES ====================
+function escapeHtml(text) {
+    if (!text) return '';
+    const div = document.createElement('div');
+    div.textContent = text;
+    return div.innerHTML;
+}
+
+function getRandomColor() {
+    const hue = Math.floor(Math.random() * 360);
+    return `hsl(${hue}, 85%, 62%)`;
+}
+
+function updateStatus(text, color = '#27ae60') {
+    const el = document.getElementById('status');
+    if (el) {
+        el.textContent = text;
+        el.style.background = color === '#27ae60' ? '#1c4532' : (color === '#e74c3c' ? '#742a2a' : '#16213e');
+        el.style.color = color === '#27ae60' ? '#68d391' : (color === '#e74c3c' ? '#feb2b2' : '#a0aec0');
+    }
+}
+
+// ==================== FORM COLLAPSE ====================
+function toggleForm() {
+    const panel = document.getElementById('formPanel');
+    const icon = document.querySelector('.toggle-icon');
+    
+    panel.classList.toggle('collapsed');
+    
+    if (panel.classList.contains('collapsed')) {
+        icon.textContent = '▶';   // Collapsed
+    } else {
+        icon.textContent = '◀';   // Expanded
+    }
+}
+
+// ==================== GENERATE TKT ====================
+function generateTicketNumber() {
+    const randomNum = Math.floor(10000 + Math.random() * 90000);
+    document.getElementById('ticketNumber').value = `TKT-${randomNum}`;
+}
+
+// ==================== LOAD DATA ====================
+async function loadCustomers() {
+    try {
+        const { data, error } = await supabaseClient.from('customers').select('*').order('name');
+        if (error) throw error;
+        customers = data || [];
+        const sel = document.getElementById('customer');
+        while (sel.options.length > 2) sel.remove(2);
+        customers.forEach(c => sel.add(new Option(c.name, c.name)));
+    } catch(e) {
+        console.error('Failed to load customers:', e);
+    }
+}
+
+async function loadPartners() {
+    try {
+        const { data, error } = await supabaseClient.from('partners').select('*').order('name');
+        if (error) throw error;
+        partners = data || [];
+        const sel = document.getElementById('assigned');
+        while (sel.options.length > 2) sel.remove(2);
+        partners.forEach(p => sel.add(new Option(p.name, p.name)));
+    } catch(e) {
+        console.error('Failed to load partners:', e);
+    }
+}
+
+async function loadTickets() {
+    try {
+        const { data, error } = await supabaseClient.from('tickets').select('*').order('created_at', { ascending: false });
+        if (error) throw error;
+        tickets = data || [];
+        render();
+    } catch(e) {
+        console.error('Failed to load tickets:', e);
+        updateStatus("⚠ Using local fallback mode", "#e74c3c");
+        render();
+    }
+}
+
+// ==================== CUSTOMER / PARTNER HELPERS ====================
+function handleCustomerSelect() {
+    const val = document.getElementById('customer').value;
+    document.getElementById('newCustomerFields').classList.toggle('show', val === '__new__');
+    document.getElementById('removeCustomer').style.display = (val && val !== '__new__') ? 'block' : 'none';
+}
+
+async function saveNewCustomer() {
+    const name = document.getElementById('newCustomerName').value.trim();
+    if (!name) return alert("Customer name is required");
+    try {
+        const { error } = await supabaseClient.from('customers').insert([{ name, color: getRandomColor() }]);
+        if (error) throw error;
+        await loadCustomers();
+        document.getElementById('customer').value = name;
+        cancelNewCustomer();
+        updateStatus('✅ Customer added', '#27ae60');
+    } catch(e) {
+        console.error(e);
+        // Local fallback
+        customers.push({ name, color: getRandomColor() });
+        const sel = document.getElementById('customer');
+        sel.add(new Option(name, name));
+        sel.value = name;
+        cancelNewCustomer();
+        updateStatus('✅ Customer added (local)', '#27ae60');
+    }
+}
+
+function cancelNewCustomer() {
+    document.getElementById('newCustomerFields').classList.remove('show');
+    document.getElementById('newCustomerName').value = '';
+    document.getElementById('newCustomerContact').value = '';
+    document.getElementById('newCustomerPhone').value = '';
+    if (document.getElementById('customer').value === '__new__') {
+        document.getElementById('customer').value = '';
+    }
+    handleCustomerSelect();
+}
+
+function handleAssignedSelect() {
+    const val = document.getElementById('assigned').value;
+    document.getElementById('newPartnerFields').classList.toggle('show', val === '__new__');
+    document.getElementById('removePartner').style.display = (val && val !== '__new__') ? 'block' : 'none';
+}
+
+async function saveNewPartner() {
+    const name = document.getElementById('newPartnerName').value.trim();
+    if (!name) return alert("Partner name is required");
+    try {
+        const { error } = await supabaseClient.from('partners').insert([{ name }]);
+        if (error) throw error;
+        await loadPartners();
+        document.getElementById('assigned').value = name;
+        cancelNewPartner();
+        updateStatus('✅ Partner added', '#27ae60');
+    } catch(e) {
+        console.error(e);
+        // Local fallback
+        partners.push({ name });
+        const sel = document.getElementById('assigned');
+        sel.add(new Option(name, name));
+        sel.value = name;
+        cancelNewPartner();
+        updateStatus('✅ Partner added (local)', '#27ae60');
+    }
+}
+
+function cancelNewPartner() {
+    document.getElementById('newPartnerFields').classList.remove('show');
+    document.getElementById('newPartnerName').value = '';
+    if (document.getElementById('assigned').value === '__new__') {
+        document.getElementById('assigned').value = '';
+    }
+    handleAssignedSelect();
+}
+
+// ==================== REMOVE FUNCTIONS ====================
+async function removeCustomer() {
+    const sel = document.getElementById('customer');
+    const name = sel.value;
+    if (!name || name === '__new__') return;
+    if (!confirm(`Delete customer "${name}"? This may affect existing tickets.`)) return;
+    try {
+        const { error } = await supabaseClient.from('customers').delete().eq('name', name);
+        if (error) throw error;
+        await loadCustomers();
+        sel.value = '';
+        document.getElementById('removeCustomer').style.display = 'none';
+        updateStatus('✅ Customer removed', '#27ae60');
+    } catch(e) {
+        console.error(e);
+        // Local fallback
+        for(let i = 0; i < sel.options.length; i++) {
+            if (sel.options[i].value === name) {
+                sel.remove(i);
+                break;
+            }
+        }
+        sel.value = '';
+        document.getElementById('removeCustomer').style.display = 'none';
+        updateStatus('✅ Customer removed (local)', '#27ae60');
+    }
+}
+
+async function removePartner() {
+    const sel = document.getElementById('assigned');
+    const name = sel.value;
+    if (!name || name === '__new__') return;
+    if (!confirm(`Delete partner "${name}"?`)) return;
+    try {
+        const { error } = await supabaseClient.from('partners').delete().eq('name', name);
+        if (error) throw error;
+        await loadPartners();
+        sel.value = '';
+        document.getElementById('removePartner').style.display = 'none';
+        updateStatus('✅ Partner removed', '#27ae60');
+    } catch(e) {
+        console.error(e);
+        // Local fallback
+        for(let i = 0; i < sel.options.length; i++) {
+            if (sel.options[i].value === name) {
+                sel.remove(i);
+                break;
+            }
+        }
+        sel.value = '';
+        document.getElementById('removePartner').style.display = 'none';
+        updateStatus('✅ Partner removed (local)', '#27ae60');
+    }
+}
+
+// ==================== TIME HELPERS ====================
+function updateLocalTime() {
+    const country = document.getElementById('country').value;
+    const el = document.getElementById('localTime');
+    if (!country || !el) {
+        if (el) el.value = '';
+        return;
+    }
+    const tz = countryTimezones[country];
+    if (!tz) {
+        el.value = 'Timezone not found';
+        return;
+    }
+    try {
+        el.value = new Date().toLocaleTimeString('en-US', {
+            timeZone: tz,
+            hour: 'numeric',
+            minute: '2-digit',
+            hour12: true
+        });
+    } catch (e) {
+        el.value = 'Invalid timezone';
+    }
+}
+
+function convertToSATime() {
+    const dl = document.getElementById('dueDateLocal').value;
+    const helper = document.getElementById('saTimeHelper');
+    if (!dl || !helper) return;
+
+    try {
+        const date = new Date(dl);
+        const saTime = date.toLocaleTimeString('en-US', {
+            timeZone: 'Africa/Johannesburg',
+            hour: 'numeric',
+            minute: '2-digit',
+            hour12: true
+        });
+        helper.textContent = `SA Time: ${saTime}`;
+    } catch (e) {
+        helper.textContent = 'Invalid date';
+    }
+}
+
+// ==================== SAVE, CLEAR, EDIT ====================
+async function saveTicket() {
+    const customer = document.getElementById('customer').value;
+    const country = document.getElementById('country').value;
+
+    if (!customer || customer === '__new__' || !country) {
+        return alert('Customer and Country are required.');
+    }
+
+    const editId = document.getElementById('editId').value;
+    const ticketData = {
+        ticket_number: document.getElementById('ticketNumber').value.trim() || `TKT-${Math.floor(10000 + Math.random()*90000)}`,
+        customer,
+        country,
+        type: document.getElementById('type').value,
+        priority: document.getElementById('priority').value,
+        due_date_local: document.getElementById('dueDateLocal').value || null,
+        status: 'Scheduled',
+        assigned: document.getElementById('assigned').value || 'Unassigned',
+        on_route: false,
+        on_site: false,
+        notes: ''
+    };
+
+    try {
+        let error;
+        if (editId) {
+            delete ticketData.on_route;
+            delete ticketData.on_site;
+            delete ticketData.notes;
+            ({ error } = await supabaseClient.from('tickets').update(ticketData).eq('id', editId));
+            if (error) throw error;
+        } else {
+            ({ error } = await supabaseClient.from('tickets').insert([ticketData]));
+            if (error) throw error;
+        }
+
+        await loadTickets();
+        clearForm();
+        updateStatus(editId ? '✅ Ticket Updated!' : '✅ Ticket Saved Successfully!', '#27ae60');
+    } catch (e) {
+        console.error(e);
+        // Local fallback mode
+        if (editId) {
+            const idx = tickets.findIndex(t => t.id == editId);
+            if (idx !== -1) {
+                Object.assign(tickets[idx], ticketData);
+            }
+        } else {
+            ticketData.id = Date.now().toString();
+            ticketData.created_at = new Date().toISOString();
+            tickets.unshift(ticketData);
+        }
+        render();
+        clearForm();
+        updateStatus(editId ? '✅ Ticket Updated (Local)!' : '✅ Ticket Saved (Local)!', '#27ae60');
+    }
+}
+
+function clearForm() {
+    document.getElementById('editId').value = '';
+    document.getElementById('ticketNumber').value = '';
+    document.getElementById('customer').value = '';
+    document.getElementById('country').value = '';
+    document.getElementById('type').value = 'Tech Dispatch';
+    document.getElementById('priority').value = 'Critical - Site Down';
+    document.getElementById('dueDateLocal').value = '';
+    document.getElementById('assigned').value = '';
+    document.getElementById('newCustomerFields').classList.remove('show');
+    document.getElementById('newPartnerFields').classList.remove('show');
+    document.getElementById('saTimeHelper').textContent = '';
+    document.getElementById('removeCustomer').style.display = 'none';
+    document.getElementById('removePartner').style.display = 'none';
+}
+
+async function clearAllData() {
+    if (!confirm('⚠️ Are you sure you want to wipe ALL tickets? This action cannot be undone.')) return;
+
+    try {
+        const { error } = await supabaseClient.from('tickets').delete().neq('id', 0);
+        if (error) throw error;
+        tickets = [];
+        render();
+        updateStatus('✅ All data wiped successfully', '#27ae60');
+    } catch(e) {
+        console.error(e);
+        tickets = [];
+        render();
+        updateStatus('✅ All data wiped (local)', '#27ae60');
+    }
+}
+
+function editTicket(id) {
+    const t = tickets.find(ticket => ticket.id == id);
+    if (!t) return alert("Ticket not found");
+
+    document.getElementById('editId').value = t.id;
+    document.getElementById('ticketNumber').value = t.ticket_number || '';
+    document.getElementById('customer').value = t.customer || '';
+    document.getElementById('country').value = t.country || '';
+    document.getElementById('type').value = t.type || 'Tech Dispatch';
+    document.getElementById('priority').value = t.priority || 'Critical - Site Down';
+    document.getElementById('dueDateLocal').value = t.due_date_local || '';
+    document.getElementById('assigned').value = t.assigned || '';
+
+    updateLocalTime();
+    if (t.due_date_local) convertToSATime();
+
+    document.getElementById('removeCustomer').style.display = t.customer ? 'block' : 'none';
+    document.getElementById('removePartner').style.display = t.assigned ? 'block' : 'none';
+
+    const panel = document.getElementById('formPanel');
+    if (panel.classList.contains('collapsed')) toggleForm();
+}
+
+// ==================== SLA & RENDER ====================
+function getSLAInfo(t) {
+    if (t.status === 'Completed' || t.status === 'Done') return { lane: "completed", timeStr: "COMPLETED", colorClass: "sla-gray" };
+    if (t.on_site) return { lane: "today", timeStr: "ON SITE", colorClass: "sla-red" };
+    if (t.on_route) return { lane: "doNow", timeStr: "ON ROUTE", colorClass: "sla-orange" };
+    return { lane: "scheduled", timeStr: "SCHEDULED", colorClass: "sla-green" };
+}
+
+function createTicketHTML(t) {
+    const sla = getSLAInfo(t);
+    const isCompleted = (sla.lane === 'completed');
+
+    const customerName = escapeHtml(t.customer);
+    const ticketNum = escapeHtml(t.ticket_number);
+    const assigned = escapeHtml(t.assigned);
+    const type = escapeHtml(t.type);
+    const priority = escapeHtml(t.priority);
+
+    let countdownHTML = '';
+    if ((sla.lane === 'doNow' || sla.lane === 'today') && t.due_date_local && !isCompleted) {
+        countdownHTML = `
+            <div class="countdown" data-due="${escapeHtml(t.due_date_local)}" data-ticket-id="${t.id}">
+                <span class="countdown-timer">Calculating...</span>
+            </div>`;
+    }
+
+    return `
+        <div class="ticket" data-ticket-id="${t.id}" onclick="openTicketModal('${t.id}')">
+            <div class="ticket-header">
+                <div class="ticket-number">${ticketNum || 'No TKT#'}</div>
+                <div class="ticket-sla ${sla.colorClass}">${sla.timeStr}</div>
+            </div>
+            <div style="font-size:15px;color:#fff;"><strong>${customerName}</strong></div>
+            <div style="color:#cbd5e0;">${type} | <span style="color:${priority.includes('Critical') ? '#fc8181' : (priority.includes('High') ? '#f6ad55' : '#68d391')}">${priority}</span></div>
+            <small style="color:#a0aec0;">Assigned: ${assigned || 'Unassigned'}</small>
+            ${countdownHTML}
+            ${!isCompleted ? `
+            <div class="fe-status" onclick="event.stopPropagation()">
+                <label class="fe-checkbox">
+                    <input type="checkbox" ${t.on_route ? 'checked' : ''} onchange="toggleOnRoute('${t.id}', this.checked)">
+                    <span>On Route</span>
+                </label>
+                <label class="fe-checkbox">
+                    <input type="checkbox" ${t.on_site ? 'checked' : ''} onchange="toggleOnSite('${t.id}', this.checked)">
+                    <span>On Site</span>
+                </label>
+            </div>` : ''}
+            <div class="ticket-actions">
+                <button onclick="event.stopPropagation(); editTicket('${t.id}')">Edit</button>
+                ${!isCompleted ? `<button onclick="event.stopPropagation(); markDone('${t.id}')">Done</button>` : ''}
+                <button class="btn-danger" onclick="event.stopPropagation(); deleteTicket('${t.id}')">Delete</button>
+            </div>
+        </div>
+    `;
+}
+
+function render() {
+    const lanes = { today: [], doNow: [], scheduled: [], completed: [] };
+
+    tickets.forEach(t => {
+        const sla = getSLAInfo(t);
+        lanes[sla.lane].push(createTicketHTML(t));
+    });
+
+    document.getElementById('laneToday').innerHTML = lanes.today.join('') || '<p class="empty-lane">No active tickets</p>';
+    document.getElementById('laneDoNow').innerHTML = lanes.doNow.join('') || '<p class="empty-lane">No tickets on route</p>';
+    document.getElementById('laneScheduled').innerHTML = lanes.scheduled.join('') || '<p class="empty-lane">No scheduled tickets</p>';
+    document.getElementById('laneCompleted').innerHTML = lanes.completed.join('') || '<p class="empty-lane">No completed tickets</p>';
+
+    setTimeout(startCountdowns, 100);
+}
+
+// ==================== LIVE COUNTDOWN ====================
+function startCountdowns() {
+    if (countdownInterval) clearInterval(countdownInterval);
+
+    const updateAll = () => {
+        const nowMs = Date.now();
+
+        document.querySelectorAll('.countdown').forEach(container => {
+            const dueStr = container.dataset.due;
+            const ticketId = container.dataset.ticketId;
+            const timerEl = container.querySelector('.countdown-timer');
+
+            if (!dueStr || !timerEl || !ticketId) return;
+
+            const ticket = tickets.find(t => t.id == ticketId);
+            if (!ticket?.country) return;
+
+            const tz = countryTimezones[ticket.country];
+            if (!tz) return;
+
+            try {
+                const nowUtc = new Date(nowMs);
+                const nowInTzStr = nowUtc.toLocaleString('en-US', { timeZone: tz });
+                const nowInTz = new Date(nowInTzStr);
+                const tzOffsetMs = nowUtc.getTime() - nowInTz.getTime();
+
+                const dueParsedAsUtc = new Date(dueStr + 'Z');
+                const dueMsUtc = dueParsedAsUtc.getTime() + tzOffsetMs;
+
+                const diffMs = dueMsUtc - nowMs;
+                const diffMins = Math.floor(diffMs / 60000);
+
+                if (diffMs <= 0) {
+                    timerEl.textContent = "⚠️ URGENT - OVERDUE";
+                    timerEl.style.color = "#fc8181";
+                    timerEl.style.fontWeight = "bold";
+                } else {
+                    const hours = Math.floor(diffMins / 60);
+                    const mins = diffMins % 60;
+
+                    timerEl.textContent = hours > 0
+                        ? `Due in ${hours}h ${mins}m`
+                        : `Due in ${mins}m`;
+
+                    if (diffMins <= 15) {
+                        timerEl.style.color = "#fc8181";
+                        timerEl.style.fontWeight = "bold";
+                    } else if (diffMins <= 60) {
+                        timerEl.style.color = "#f6ad55";
+                        timerEl.style.fontWeight = "normal";
+                    } else {
+                        timerEl.style.color = "#68d391";
+                        timerEl.style.fontWeight = "normal";
+                    }
+                }
+            } catch (e) {
+                console.error('Countdown error:', e);
+                timerEl.textContent = "Time calc error";
+            }
+        });
+    };
+
+    updateAll();
+    countdownInterval = setInterval(updateAll, 30000);
+}
+
+// ==================== OTHER ACTIONS ====================
+async function toggleOnRoute(id, checked) {
+    try {
+        const { error } = await supabaseClient.from('tickets').update({ on_route: checked }).eq('id', id);
+        if (error) throw error;
+        await loadTickets();
+    } catch (e) {
+        console.error(e);
+        const t = tickets.find(x => x.id == id);
+        if (t) t.on_route = checked;
+        render();
+    }
+}
+
+async function toggleOnSite(id, checked) {
+    try {
+        const updates = {
+            on_site: checked,
+            on_route: checked ? true : false
+        };
+        const { error } = await supabaseClient.from('tickets').update(updates).eq('id', id);
+        if (error) throw error;
+        await loadTickets();
+    } catch (e) {
+        console.error(e);
+        const t = tickets.find(x => x.id == id);
+        if (t) {
+            t.on_site = checked;
+            if (checked) t.on_route = true;
+        }
+        render();
+    }
+}
+
+function openTicketModal(id) {
+    currentModalId = id;
+    const t = tickets.find(x => x.id == id);
+    if (!t) return;
+
+    document.getElementById('modalTitle').textContent = escapeHtml(t.ticket_number || t.customer);
+
+    document.getElementById('modalDetails').innerHTML = `
+        <div style="background:#1a202c;padding:20px;border-radius:10px;border:1px solid #2d3748;color:#e2e8f0;font-size:15px;line-height:1.6;">
+            <p><strong style="color:#4a90d9;">Customer:</strong> ${escapeHtml(t.customer)}</p>
+            <p><strong style="color:#4a90d9;">Country:</strong> ${escapeHtml(t.country)}</p>
+            <p><strong style="color:#4a90d9;">Due Local:</strong> ${escapeHtml(t.due_date_local) || 'Not set'}</p>
+            <p><strong style="color:#4a90d9;">Assigned:</strong> ${escapeHtml(t.assigned) || 'Unassigned'}</p>
+            <p><strong style="color:#4a90d9;">Status:</strong> ${escapeHtml(t.status) || 'Scheduled'}</p>
+            <p><strong style="color:#4a90d9;">Type:</strong> ${escapeHtml(t.type)}</p>
+            <p><strong style="color:#4a90d9;">Priority:</strong> ${escapeHtml(t.priority)}</p>
+        </div>`;
+
+    document.getElementById('modalNotes').value = t.notes || '';
+    document.getElementById('ticketModal').classList.add('show');
+}
+
+function closeModal() {
+    document.getElementById('ticketModal').classList.remove('show');
+    currentModalId = null;
+}
+
+async function saveNotes() {
+    if (!currentModalId) return;
+    const notes = document.getElementById('modalNotes').value.trim();
+
+    try {
+        const { error } = await supabaseClient.from('tickets').update({ notes }).eq('id', currentModalId);
+        if (error) throw error;
+
+        const ticket = tickets.find(t => t.id == currentModalId);
+        if (ticket) ticket.notes = notes;
+
+        updateStatus('✅ Notes saved!', '#27ae60');
+        closeModal();
+    } catch (e) {
+        console.error(e);
+        const ticket = tickets.find(t => t.id == currentModalId);
+        if (ticket) ticket.notes = notes;
+        updateStatus('✅ Notes saved (local)!', '#27ae60');
+        closeModal();
+    }
+}
+
+async function deleteTicket(id) {
+    if (!confirm('Are you sure you want to delete this ticket? This action cannot be undone.')) return;
+
+    try {
+        const { error } = await supabaseClient.from('tickets').delete().eq('id', id);
+        if (error) throw error;
+        await loadTickets();
+        updateStatus('✅ Ticket deleted', '#27ae60');
+    } catch (e) {
+        console.error(e);
+        tickets = tickets.filter(t => t.id != id);
+        render();
+        updateStatus('✅ Ticket deleted (local)', '#27ae60');
+    }
+}
+
+async function markDone(id) {
+    try {
+        const { error } = await supabaseClient.from('tickets').update({
+            status: 'Completed',
+            on_route: false,
+            on_site: false
+        }).eq('id', id);
+
+        if (error) throw error;
+        await loadTickets();
+        updateStatus('✅ Ticket marked as completed', '#27ae60');
+    } catch (e) {
+        console.error(e);
+        const t = tickets.find(x => x.id == id);
+        if (t) {
+            t.status = 'Completed';
+            t.on_route = false;
+            t.on_site = false;
+        }
+        render();
+        updateStatus('✅ Ticket marked as completed (local)', '#27ae60');
+    }
+}
+
+// ==================== AUTO REFRESH + INIT ====================
+function startAutoRefresh() {
+    if (autoRefreshInterval) clearInterval(autoRefreshInterval);
+    autoRefreshInterval = setInterval(() => {
+        loadTickets();
+    }, 60000);
+}
+
+let resizeTimer;
+window.addEventListener('resize', () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => {
+    }, 250);
+});
+
+window.onload = async () => {
+    Object.keys(countryTimezones).sort().forEach(c => {
+        document.getElementById('country').add(new Option(c, c));
+    });
+
+    updateStatus("🔄 Loading data...");
+    await Promise.all([loadCustomers(), loadPartners(), loadTickets()]);
+    updateStatus("✅ Connected - Auto refresh every 1 min", "#27ae60");
+
+    // === FORM STARTS COLLAPSED / HIDDEN ===
+    const panel = document.getElementById('formPanel');
+    panel.classList.add('collapsed');   // ← This correctly collapses the form panel
+
+    const toggleIcon = document.querySelector('.toggle-icon');
+    if (toggleIcon) toggleIcon.textContent = '▶';   // Right arrow = collapsed
+
+    startAutoRefresh();
+};
+
+window.addEventListener('beforeunload', () => {
+    if (countdownInterval) clearInterval(countdownInterval);
+    if (autoRefreshInterval) clearInterval(autoRefreshInterval);
+});
+</script>
+</body>
+</html>
